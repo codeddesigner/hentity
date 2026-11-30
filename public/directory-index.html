@@ -63,6 +63,13 @@
 .dir-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px}
 .drow{display:flex;align-items:center;gap:16px;padding:16px;border:1px solid var(--color-border-default);border-radius:var(--radius-lg);background:var(--color-bg-canvas)}
 .drow + .drow{margin-top:10px}
+.dsearch{position:relative;display:flex;align-items:center;margin:0 0 20px}
+.dsearch>[data-icon],.dsearch>svg{position:absolute;left:14px;color:var(--color-text-tertiary);pointer-events:none}
+.dsearch input{width:100%;height:46px;padding:0 44px;border:1px solid var(--color-border-default);border-radius:var(--radius-lg);background:var(--color-bg-canvas);font:inherit;font-size:15px;color:var(--color-text-primary)}
+.dsearch input:focus{outline:none;border-color:var(--color-text-primary);box-shadow:0 0 0 3px rgba(0,0,0,.06)}
+.dsearch input::-webkit-search-cancel-button{display:none}
+.dsearch button{position:absolute;right:8px;width:32px;height:32px;display:grid;place-items:center;border:0;background:none;border-radius:8px;color:var(--color-text-secondary);cursor:pointer}
+.dsearch button:hover{background:var(--color-bg-subtle)}
 .fpanel{background:var(--color-bg-subtle);border-radius:var(--radius-lg);padding:20px;align-self:start;position:sticky;top:88px}
 .fpanel h3{margin:24px 0 12px}
 .fpanel .check{display:flex;margin:0 0 10px;font-size:14px}
@@ -95,6 +102,7 @@
     <a class="card col-card lift" href="?scope=all&country=GH"><i style="background:#2563eb"></i><div><p class="t-label">Built in Ghana</p><p class="t-caption c-3" style="font-weight:400;margin-top:4px">Curated by Hentity</p></div></a>
     <a class="card col-card lift" href="?scope=all&sort=votes"><i style="background:#ff5b14"></i><div><p class="t-label">Most upvoted</p><p class="t-caption c-3" style="font-weight:400;margin-top:4px">Ranked by the community</p></div></a>
   </div>
+  <label class="dsearch" for="dq"><span data-icon="search" data-cls="ic-18"></span><span class="sr-only">Search startups</span><input id="dq" type="search" autocomplete="off" enterkeyhint="search" placeholder="Search startups by name, what they do or city" maxlength="80"><button type="button" id="dq-x" aria-label="Clear search" hidden><span data-icon="x" data-cls="ic-16"></span></button></label>
   <div class="dir-grid">
     <div>
       <div class="row between" style="margin-bottom:14px;gap:12px"><p class="t-label" style="font-size:14px" id="count" aria-live="polite"></p><label class="row" style="position:relative"><span data-icon="chevron-down" data-cls="ic-14"></span><span class="sr-only">Sort</span><select class="sortsel" id="sort" style="margin-left:-18px"><option value="followed">Sort: Most followed</option><option value="votes">Sort: Most upvoted</option><option value="new">Sort: Newest</option><option value="az">Sort: A–Z</option></select></label></div>
@@ -131,7 +139,7 @@ H.qs('#ptabs').innerHTML = H.productTabs('directory');
   const saved = {}; ['dirFilters', 'dirFilters2', 'dirFilters3', 'dirScope'].forEach(k => store.del(k));   // every visit starts with the full list
   const state = Object.assign({ country: [], pay: [], stage: [], lang: [], sector: [] }, saved, { profile: ['claimed', 'unclaimed'] });
   let scope = prm.get('scope') || 'all';
-  const term = (prm.get('q') || '').replace(/[%,()]/g, '');
+  let term = (prm.get('q') || '').replace(/[%,()]/g, '').trim();
   if (prm.get('pay')) Object.assign(state, { pay: [prm.get('pay')], stage: [], sector: [], country: [] });
   if (prm.get('country')) Object.assign(state, { country: [prm.get('country')], pay: [], stage: [], sector: [] });
   if (prm.get('sector')) Object.assign(state, { sector: [prm.get('sector')], pay: [], stage: [], country: [] });
@@ -156,6 +164,21 @@ H.qs('#ptabs').innerHTML = H.productTabs('directory');
   H.bindChips(qs('#sector'), () => { state.sector = qsa('#sector [aria-pressed="true"]').map(c => c.dataset.sector); render(); });
   document.addEventListener('change', e => { const f = e.target.dataset && e.target.dataset.f; if (!f) return; state[f] = qsa(`[data-f="${f}"]:checked`).map(i => i.value); render(); });
   qs('#sort').addEventListener('change', render);
+  // Search as you type: matches names, taglines, cities and web addresses; kept in the address bar as ?q=
+  const dq = qs('#dq'), dqx = qs('#dq-x'); let dqT;
+  dq.value = term; dqx.hidden = !term;
+  const runSearch = () => {
+    const v = dq.value.replace(/[%,()]/g, '').trim();
+    dqx.hidden = !dq.value;
+    if (v === term) return;
+    if (v && !term) { scope = 'all'; qsa('[data-scope]').forEach(o => o.setAttribute('aria-selected', String(o.dataset.scope === 'all'))); }
+    term = v;
+    const u = new URL(location.href); v ? u.searchParams.set('q', v) : u.searchParams.delete('q'); history.replaceState(null, '', u);
+    render();
+  };
+  dq.addEventListener('input', () => { clearTimeout(dqT); dqT = setTimeout(runSearch, 250); });
+  dq.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(dqT); runSearch(); dq.blur(); } else if (e.key === 'Escape' && dq.value) { dq.value = ''; runSearch(); } });
+  dqx.addEventListener('click', () => { dq.value = ''; runSearch(); dq.focus(); });
   qs('#clear').addEventListener('click', () => { Object.keys(state).forEach(k => state[k] = []); state.profile = ['claimed', 'unclaimed']; qsa('[data-f]').forEach(i => i.checked = i.dataset.f === 'profile'); qsa('#sector [data-chip]').forEach(c => c.setAttribute('aria-pressed', 'false')); render(); });
   qsa('[data-scope]').forEach(t => { t.setAttribute('aria-selected', String(t.dataset.scope === scope)); t.addEventListener('click', () => { scope = t.dataset.scope; qsa('[data-scope]').forEach(o => o.setAttribute('aria-selected', String(o === t))); render(); }); });
   let fol = new Set();
@@ -170,7 +193,8 @@ H.qs('#ptabs').innerHTML = H.productTabs('directory');
       qs('#count').textContent = `${L.length} product${L.length === 1 ? '' : 's'} ${landing && landing.cc ? 'in ' + CN_ALL[landing.cc] : scope === 'local' ? 'in Nigeria' : 'across Africa'}`;
       if (qs('#sort').value === 'followed') L = mix(L);
       qs('#list').innerHTML = L.length ? L.map(p => D.isUnclaimed(p) ? ucCard(p) : `<article class="drow card lift stretch">${plogo(p)}<div class="grow stack gap-4" style="min-width:0"><p class="row gap-8 t-label" style="font-size:14px"><a class="stretch-link" href="/products/${p.slug}">${esc(p.name)}</a>${p.verified ? H.verified('verified--sm') : ''}${H.inactiveTag(p)}</p><p class="t-body-sm c-2">${esc(p.tagline)}</p><div class="row gap-8 wrap t-caption c-2" style="margin-top:2px"><span class="row gap-6">${flag(p.country)}${esc(p.city)}</span>${(p.categories || []).slice(0, 1).map(c => `<span class="badge">${esc(c)}</span>`).join('')}${p.stage ? `<span class="badge">${esc(p.stage)}</span>` : ''}${p.testers_wanted ? `<a class="badge badge--testers" href="/products/${p.slug}#beta">${icon('flask', 'ic-12')}Testers wanted</a>` : ''}${(p.pay_methods || []).length ? `<span class="badge badge--outline hide-sm">${esc(p.pay_methods.join(' · '))}</span>` : ''}</div></div><button class="btn btn--sm ${fol.has(p.id) ? 'btn--ghost' : 'btn--secondary'}" data-pf="${p.id}">${fol.has(p.id) ? 'Following' : 'Follow'}</button></article>`).join('')
-        : `<div class="card card--pad" style="text-align:center;padding:40px 20px"><p class="t-h4">No products match these filters</p><p class="t-body-sm c-2" style="margin:6px 0 16px">Remove a filter or switch to Pan-African.</p><button class="btn btn--secondary btn--sm" type="button" onclick="document.getElementById('clear').click()">Clear all filters</button></div>`;
+        : (term ? `<div class="card card--pad" style="text-align:center;padding:40px 20px"><p class="t-h4">No startups match “${esc(term)}”</p><p class="t-body-sm c-2" style="margin:6px 0 16px">Check the spelling, try a shorter word, or clear the filters on the right.</p><button class="btn btn--secondary btn--sm" type="button" onclick="document.getElementById('dq-x').click()">Clear search</button></div>`
+          : `<div class="card card--pad" style="text-align:center;padding:40px 20px"><p class="t-h4">No products match these filters</p><p class="t-body-sm c-2" style="margin:6px 0 16px">Remove a filter or switch to Pan-African.</p><button class="btn btn--secondary btn--sm" type="button" onclick="document.getElementById('clear').click()">Clear all filters</button></div>`);
       M.stagger(qs('#list'));
     } catch (e) { H.fail(e); }
   }
