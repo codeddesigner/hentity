@@ -10,6 +10,10 @@
       "destination": "/api/ssr?type=resources"
     },
     {
+      "source": "/credits",
+      "destination": "/api/ssr?type=credits"
+    },
+    {
       "source": "/funding",
       "destination": "/api/ssr?type=funding"
     },
@@ -328,7 +332,7 @@
   ],
   "functions": {
     "api/ssr.js": {
-      "includeFiles": "public/**/{product,maker,article,404,home,news-index,beta-apply,directory-index,discuss-index,funding-index,funding-opp,insights-index,radar-index,spotlight,resources-index,resources-data}.{html,js}",
+      "includeFiles": "public/**/{product,maker,article,404,home,news-index,beta-apply,directory-index,discuss-index,funding-index,funding-opp,credits-index,insights-index,radar-index,spotlight,resources-index,resources-data}.{html,js}",
       "maxDuration": 10
     },
     "api/sitemap.js": {

@@ -208,6 +208,21 @@ async function build(type, slug) {
         ${(T.related || []).length ? `<h2>Related discussions</h2><ul>${T.related.map(r => `<li><a href="/d/${esc(r.community)}/${esc(r.slug)}">${esc(r.title)}</a> — h/${esc(r.community)}</li>`).join('')}</ul>` : ''}`
     };
   }
+  // Startup credits: the full public list (apply links stay for members)
+  if (type === 'credits') {
+    const rows = await rest('rpc/credits_list').catch(() => []);
+    const ng = rows.filter(c => c.region === 'ng'), world = rows.filter(c => c.region !== 'ng');
+    const row = c => `<li><strong>${esc(c.provider)}: ${esc(c.title)}</strong>${c.value_text ? ' — ' + esc(c.value_text) : ''}. ${esc(c.description)}${c.eligibility ? ' Who qualifies: ' + esc(c.eligibility) : ''}</li>`;
+    const lead = `${rows.length} free credits, discounts and perks for tech startups: ${ng.length} for Nigerian startups (Paystack, NITDA, Galaxy Backbone, LSETF and more) and ${world.length} global programmes open to African founders, like AWS Activate, Google for Startups and Microsoft for Startups.`;
+    return { title: `Startup credits and perks for Nigerian and African startups (${new Date().getFullYear()}) | Hentity`, desc: clip(lead, 160), path: '/credits', type: 'website',
+      ld: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Startup credits and perks', description: lead, url: SITE + '/credits',
+        mainEntity: { '@type': 'ItemList', numberOfItems: rows.length, itemListElement: rows.slice(0, 200).map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.provider + ': ' + c.title, url: SITE + '/credits?d=' + c.slug })) } },
+        crumbs([['Startup credits', '/credits']])],
+      main: `<h1>Startup credits and perks for Nigerian and African startups</h1><p>${esc(lead)}</p>
+        <h2>For Nigerian startups (${ng.length})</h2><ul>${ng.map(row).join('')}</ul>
+        <h2>Global programmes open to African startups (${world.length})</h2><ul>${world.map(row).join('')}</ul>
+        <p><a href="/signup?next=/credits">Join Hentity free</a> to get the apply links.</p>${S.nav()}` };
+  }
   // Funding: the public basics of every grant and investor (matching and apply links stay for members)
   if (type === 'funding' || type === 'fopp') {
     const KIND = { grant: 'Grant', prize: 'Prize', competition: 'Competition', vc: 'VC fund', angel: 'Angel network', accelerator: 'Accelerator', micro_vc: 'Micro-VC' };
@@ -394,7 +409,7 @@ module.exports = async (req, res) => {
   res.end = body => { try { res.setHeader('Server-Timing', `ssr;dur=${Date.now() - t0}${cold ? ', cold;dur=0' : ''}`); } catch (e) {} return end(body); };
   const { type } = req.query;
   const slug = req.query.post ? `${req.query.slug}~${req.query.post}` : req.query.slug;
-  const tpl = { product: '/product', maker: '/maker', article: '/article', home: '/home', news: '/news-index', beta: '/beta-apply', discuss: '/discuss-index', dcomm: '/discuss-index', dthread: '/discuss-index', category: '/directory-index', catcountry: '/directory-index', country: '/directory-index', directory: '/directory-index', funding: '/funding-index', fopp: '/funding-opp', insights: '/insights-index', radar: '/radar-index', spotlight: '/spotlight', resource: '/resources-index', resources: '/resources-index' }[type];
+  const tpl = { product: '/product', maker: '/maker', article: '/article', home: '/home', news: '/news-index', beta: '/beta-apply', discuss: '/discuss-index', dcomm: '/discuss-index', dthread: '/discuss-index', category: '/directory-index', catcountry: '/directory-index', country: '/directory-index', directory: '/directory-index', funding: '/funding-index', fopp: '/funding-opp', insights: '/insights-index', radar: '/radar-index', spotlight: '/spotlight', resource: '/resources-index', resources: '/resources-index', credits: '/credits-index' }[type];
   const host = req.headers['x-forwarded-host'] || req.headers.host;
   const proto = req.headers['x-forwarded-proto'] || 'https';
   let page;
@@ -404,7 +419,7 @@ module.exports = async (req, res) => {
     try { const r = await fetch(`${proto}://${host}${tpl || '/404'}`, { headers: { 'x-ssr': '1' } }); page = await r.text(); }
     catch (e2) { res.statusCode = 502; return res.end('Template unavailable'); }
   }
-  const key = ['discuss', 'funding', 'insights', 'radar', 'resources'].includes(type) ? type : slug ? String(slug).toLowerCase() : '';
+  const key = ['discuss', 'funding', 'insights', 'radar', 'resources', 'credits'].includes(type) ? type : slug ? String(slug).toLowerCase() : '';
   // Short edge cache: repeat visits are served instantly, and nothing is more than ~a minute old
   // Browsers always re-check (so a new release shows on the next load); Vercel's edge keeps a 30s copy.
   const CACHE = 'public, max-age=0, must-revalidate';
