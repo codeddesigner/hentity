@@ -38,6 +38,11 @@
 .cr-tag{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;background:var(--color-bg-subtle);font-size:11.5px;font-weight:500;color:var(--color-text-secondary);white-space:nowrap}
 .cr-tag--ng{background:#E8F7EE;color:#15703D}[data-theme="dark"] .cr-tag--ng{background:#12301f;color:#7ee2a8}
 .cr-tag--hot{background:#FFF4E5;color:#9A5B00}[data-theme="dark"] .cr-tag--hot{background:#3a2a10;color:#ffcf85}
+.cr-reqs{display:flex;gap:4px 10px;flex-wrap:wrap}
+.cr-req{display:inline-flex;align-items:center;gap:4px;font-size:12px;line-height:16px;color:var(--color-text-secondary);font-weight:500}.cr-req .ic{color:var(--color-text-tertiary)}
+.cr-req--open{color:#15703D}.cr-req--open .ic{color:#16A34A}[data-theme="dark"] .cr-req--open{color:#7ee2a8}
+.cr-needs{margin-bottom:10px;align-items:center}.cr-lbl{font-size:12px;font-weight:500;color:var(--color-text-tertiary);margin-right:2px;text-transform:uppercase;letter-spacing:.05em}
+.cr-needs .chip .ic{display:none}.cr-needs .chip[aria-pressed="true"] .ic{display:inline-block}
 .cr-edit{position:absolute;top:12px;right:12px;color:var(--color-text-tertiary)}
 .cr-sec{display:flex;align-items:baseline;justify-content:space-between;margin:28px 0 12px;gap:12px}
 .cr-sec h2{font-size:17px;line-height:24px;font-weight:600}
@@ -74,8 +79,11 @@ H.mount({ active: 'credits', tab: 'you' });
   await API.ready;
   const CATS = ['Cloud & hosting', 'AI', 'Dev tools', 'Payments & banking', 'Marketing', 'Sales & CRM', 'Productivity', 'Design', 'Analytics', 'HR & legal', 'Customer support', 'Security', 'Connectivity', 'Workspace', 'Other'];
   const REG = { ng: 'Nigeria', africa: 'Africa', global: 'Worldwide' };
+  // What a deal asks of you. An empty list means anyone can apply.
+  const REQ = { open: 'Open to anyone', investor: 'Investor or accelerator backing', funded: 'Must have raised money', paystack: 'Paystack account', new_customer: 'New customers only', company_age: 'Company age limit', founder_age: 'Founder age limit', programme: 'Must join a programme first', local: 'Nigeria or Lagos only', us_company: 'US company' };
+  const reqs = c => c.requirements || [];
   const p0 = H.params();
-  const F = { region: ['ng', 'world', 'all'].includes(p0.get('r')) ? p0.get('r') : 'all', cat: CATS.includes(p0.get('c')) ? p0.get('c') : '', q: p0.get('q') || '', limit: 60 };
+  const F = { region: ['ng', 'world', 'all'].includes(p0.get('r')) ? p0.get('r') : 'all', cat: CATS.includes(p0.get('c')) ? p0.get('c') : '', q: p0.get('q') || '', limit: 60, req: new Set((p0.get('need') || '').split(',').filter(k => REQ[k])) };
   let L = [];
   const load = async () => {
     const { data, error } = await API.sb.rpc(API.isAdmin && F.admin ? 'credits_admin' : 'credits_list');
@@ -94,6 +102,7 @@ H.mount({ active: 'credits', tab: 'you' });
     if (F.region === 'ng' && c.region !== 'ng') return false;
     if (F.region === 'world' && c.region === 'ng') return false;
     if (F.cat && c.category !== F.cat) return false;
+    if (F.req.size && !((F.req.has('open') && !reqs(c).length) || reqs(c).some(r => F.req.has(r)))) return false;
     if (F.q) { const t = (c.provider + ' ' + c.title + ' ' + c.description + ' ' + c.category + ' ' + (c.via || '')).toLowerCase(); if (!F.q.toLowerCase().split(/\s+/).every(w => t.includes(w))) return false; }
     return true;
   };
@@ -102,6 +111,7 @@ H.mount({ active: 'credits', tab: 'you' });
       ${c.value_text ? `<span class="cr-val">${esc(c.value_text)}</span>` : ''}
       <span class="cr-desc">${esc(c.description)}</span>
       <span class="cr-foot">${c.region === 'ng' ? `<span class="cr-tag cr-tag--ng">${H.flag ? H.flag('NG') : ''}Nigeria</span>` : c.region === 'africa' ? '<span class="cr-tag cr-tag--ng">Africa</span>' : ''}<span class="cr-tag">${esc(c.category)}</span>${c.via ? `<span class="cr-tag">${esc(c.via.replace(/^Paystack /, 'Paystack '))}</span>` : ''}${c.active === false ? '<span class="cr-tag cr-tag--hot">Hidden</span>' : ''}</span>
+      <span class="cr-reqs">${reqs(c).length ? reqs(c).filter(r => !(r === 'paystack' && c.via)).map(r => `<span class="cr-req">${icon('check', 'ic-12')}${esc(REQ[r] || r)}</span>`).join('') : `<span class="cr-req cr-req--open">${icon('check', 'ic-12')}Open to anyone</span>`}</span>
       ${API.isAdmin ? `<span class="nav__icon cr-edit" role="button" tabindex="0" data-edit="${c.id}" aria-label="Edit ${esc(c.title)}">${icon('edit', 'ic-16')}</span>` : ''}
     </button>`;
 
@@ -111,14 +121,15 @@ H.mount({ active: 'credits', tab: 'you' });
     const total = L.reduce((s, c) => s + (+c.value_usd || 0), 0);
     const providers = new Set(L.map(c => c.provider.replace(/ \(via .*\)$/, ''))).size;
     const catsHere = CATS.filter(k => L.some(c => c.category === k && (F.region === 'all' || (F.region === 'ng') === (c.region === 'ng'))));
-    const u = new URLSearchParams(); if (F.region !== 'all') u.set('r', F.region); if (F.cat) u.set('c', F.cat); if (F.q) u.set('q', F.q);
+    const u = new URLSearchParams(); if (F.region !== 'all') u.set('r', F.region); if (F.cat) u.set('c', F.cat); if (F.q) u.set('q', F.q); if (F.req.size) u.set('need', [...F.req].join(','));
     history.replaceState(null, '', location.pathname + (u.toString() ? '?' + u : ''));
     root.innerHTML = `<div class="cr-head"><div><h1>Startup credits</h1><p class="cr-sub">Free credits, discounts and perks for tech startups, with Nigerian offers first. Open any deal to see who qualifies and how to claim it.${API.uid ? '' : ' <a class="link link--accent" href="/signup?next=/credits">Join free</a> to get the apply links.'}</p></div>
         <div class="cr-stats"><span class="cr-stat"><b>${L.length}</b><span>deals</span></span><span class="cr-stat"><b>${providers}</b><span>companies</span></span>${total ? `<span class="cr-stat"><b>${fmtUsd(total)}+</b><span>in listed value</span></span>` : ''}</div></div>
       <div class="cr-bar"><label class="cr-search">${icon('search', 'ic-18')}<input id="cr-q" type="search" placeholder="Search AWS, cloud, payroll, design…" value="${esc(F.q)}" aria-label="Search credits"></label>
         <div class="cr-toggle" role="group" aria-label="Where"><button type="button" data-r="all" aria-pressed="${F.region === 'all'}">All <span class="n">${L.length}</span></button><button type="button" data-r="ng" aria-pressed="${F.region === 'ng'}">Nigeria <span class="n">${nNg}</span></button><button type="button" data-r="world" aria-pressed="${F.region === 'world'}">Global <span class="n">${nWorld}</span></button></div>
         ${API.isAdmin ? `<button class="btn btn--secondary btn--sm" type="button" data-admin aria-pressed="${!!F.admin}">${icon('eye', 'ic-14')}${F.admin ? 'Showing hidden' : 'Show hidden'}</button><button class="btn btn--primary btn--sm" type="button" data-new>${icon('plus', 'ic-14')}Add a deal</button>` : ''}</div>
-      <div class="cr-cats"><button class="chip" type="button" data-c="" aria-pressed="${!F.cat}">All categories</button>${catsHere.map(k => `<button class="chip" type="button" data-c="${esc(k)}" aria-pressed="${F.cat === k}">${esc(k)}</button>`).join('')}</div>
+      <div class="cr-cats cr-needs"><span class="cr-lbl">Requirements</span>${Object.keys(REQ).map(k => { const n = L.filter(c => k === 'open' ? !reqs(c).length : reqs(c).includes(k)).length; return n ? `<button class="chip" type="button" data-need="${k}" aria-pressed="${F.req.has(k)}">${icon('check')}${esc(REQ[k])} <span class="c-3">${n}</span></button>` : ''; }).join('')}${F.req.size ? '<button class="link link--accent t-body-sm" type="button" data-need-clear style="margin-left:4px">Clear</button>' : ''}</div>
+      <div class="cr-cats"><button class="chip" type="button" data-c=" aria-pressed="${!F.cat}">All categories</button>${catsHere.map(k => `<button class="chip" type="button" data-c="${esc(k)}" aria-pressed="${F.cat === k}">${esc(k)}</button>`).join('')}</div>
       ${shown.length ? `<p class="t-caption c-3" style="font-weight:400;margin-bottom:10px">${list.length} ${list.length === 1 ? 'deal' : 'deals'}</p><div class="cr-grid">${shown.map(card).join('')}</div>${list.length > shown.length ? `<div style="text-align:center;margin-top:18px"><button class="btn btn--secondary" type="button" id="cr-more">Show more <span class="c-3">${list.length - shown.length} left</span></button></div>` : ''}`
         : `<div class="card cr-empty">${icon('search', 'ic-20')}<p style="margin-top:8px">No deals match ${F.q ? '“' + esc(F.q) + '”' : 'these filters'}.</p><p class="t-body-sm c-3" style="margin-top:4px"><button class="link link--accent" type="button" data-clear>Clear filters</button></p></div>`}
       <p class="cr-suggest t-body-sm c-2">Run a startup programme or know a deal we’re missing? <a class="link link--accent" href="mailto:hello@hentity.com?subject=Startup%20credit%20for%20Hentity">Tell us</a></p>`;
@@ -141,7 +152,7 @@ H.mount({ active: 'credits', tab: 'you' });
     const sh = sheet(`<div class="row gap-14" style="align-items:center;padding-right:36px">${logo(c, true)}<div style="min-width:0"><p class="cr-prov">${esc(c.provider)}</p><p class="t-h4">${esc(c.title)}</p></div><button class="nav__icon" type="button" data-x aria-label="Close" style="position:absolute;top:16px;right:16px">${icon('x')}</button></div>
       ${c.value_text ? `<p class="cr-val" style="font-size:18px;margin-top:16px">${esc(c.value_text)}</p>` : ''}
       <p class="t-body-sm c-2" style="margin-top:8px">${esc(c.description)}</p>
-      <dl class="cr-dl">${row('Who qualifies', c.eligibility)}${row('How to claim', c.how_to)}${row('Through', c.via)}${row('Category', c.category)}${row('Available in', REG[c.region])}${c.checked_at ? row('Last checked', new Date(c.checked_at + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : ''}</dl>
+      <dl class="cr-dl">${row('Requirements', reqs(c).length ? reqs(c).map(r => REQ[r] || r).join(' · ') : 'Open to anyone')}${row('Who qualifies', c.eligibility)}${row('How to claim', c.how_to)}${row('Through', c.via)}${row('Category', c.category)}${row('Available in', REG[c.region])}${c.checked_at ? row('Last checked', new Date(c.checked_at + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : ''}</dl>
       <div id="cr-act">${API.uid ? `<button class="btn btn--accent btn--block" type="button" id="cr-go">${icon('arrow-up-right', 'ic-16')}Get this deal</button>${c.has_code ? '<p class="t-caption c-3" style="font-weight:400;margin-top:8px;text-align:center">Includes a promo code</p>' : ''}`
         : `<div class="cr-lockbox">${icon('lock', 'ic-16')}<span>The apply link${c.has_code ? ' and promo code are' : ' is'} for Hentity members. It’s free and takes a minute.</span></div><div class="grid-2" style="gap:8px;margin-top:12px"><a class="btn btn--accent" href="/signup?next=${encodeURIComponent('/credits?d=' + c.slug)}">Join free</a><a class="btn btn--secondary" href="/signin?next=${encodeURIComponent('/credits?d=' + c.slug)}">Sign in</a></div>`}</div>
       <p class="t-caption c-3" style="font-weight:400;margin-top:14px">Offers are set by each company and can change. Hentity isn’t paid for listing them.</p>`, c.title);
@@ -174,13 +185,14 @@ H.mount({ active: 'credits', tab: 'you' });
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">${sel('category', 'Category', CATS.map(x => [x, x]))}${sel('region', 'Where', Object.entries(REG))}</div>
         ${ta('description', 'What you get')}${ta('eligibility', 'Who qualifies')}${ta('how_to', 'How to claim')}
         ${t('apply_url', 'Apply link (members only)', 'https://')}${t('code', 'Promo code (members only)')}${t('via', 'Unlocked through (optional)', 'Paystack Startup Perks Bundle')}${t('source_url', 'Source page')}
+        <div class="field" style="margin-bottom:12px"><span class="field__label">Requirements (leave all unticked if anyone can apply)</span><div class="row wrap gap-6" style="margin-top:4px">${Object.keys(REQ).filter(k => k !== 'open').map(k => `<label class="chip" style="cursor:pointer"><input type="checkbox" name="requirements" value="${k}"${reqs(v).includes(k) ? ' checked' : ''} style="margin-right:6px">${esc(REQ[k])}</label>`).join('')}</div></div>
         <label class="check" style="margin:2px 0 10px"><input type="checkbox" name="featured"${v.featured ? ' checked' : ''}><span class="check__box">${icon('check')}</span>Feature at the top</label>
         <label class="check" style="margin:2px 0 10px"><input type="checkbox" name="active"${v.active !== false ? ' checked' : ''}><span class="check__box">${icon('check')}</span>Show on the site</label>
       </form>
       <div class="row gap-8" style="margin-top:14px">${c ? `<button class="btn btn--danger btn--sm" type="button" id="cr-del">${icon('trash', 'ic-14')}Delete</button>` : ''}<span class="grow"></span><button class="btn btn--ghost" type="button" data-x>Cancel</button><button class="btn btn--primary" type="button" id="cr-save">Save</button></div>`, 'Edit deal');
     const f = sh.el.querySelector('#cr-form');
     sh.el.querySelector('#cr-save').onclick = async () => {
-      const d = Object.fromEntries(new FormData(f).entries());
+      const fd = new FormData(f), d = Object.fromEntries(fd.entries()); d.requirements = fd.getAll('requirements');
       d.featured = !!f.featured.checked; d.active = !!f.active.checked;
       d.value_usd = d.value_usd ? +String(d.value_usd).replace(/[^0-9.]/g, '') || null : null;
       if (!d.provider || !d.title) { toast('Add the company and the deal name', 'error'); return; }
@@ -204,7 +216,9 @@ H.mount({ active: 'credits', tab: 'you' });
     const r = e.target.closest('[data-r]'); if (r) { F.region = r.dataset.r; F.cat = ''; F.limit = 60; render(); return; }
     const k = e.target.closest('[data-c]'); if (k) { F.cat = k.dataset.c; F.limit = 60; render(); return; }
     if (e.target.closest('#cr-more')) { F.limit += 60; render(); return; }
-    if (e.target.closest('[data-clear]')) { F.q = ''; F.cat = ''; F.region = 'all'; render(); return; }
+    const nd = e.target.closest('[data-need]'); if (nd) { const k = nd.dataset.need; F.req.has(k) ? F.req.delete(k) : F.req.add(k); F.limit = 60; render(); return; }
+    if (e.target.closest('[data-need-clear]')) { F.req.clear(); render(); return; }
+    if (e.target.closest('[data-clear]')) { F.q = ''; F.cat = ''; F.region = 'all'; F.req.clear(); render(); return; }
     if (e.target.closest('[data-new]')) { edit(null); return; }
     if (e.target.closest('[data-admin]')) { F.admin = !F.admin; await load(); render(); return; }
   });

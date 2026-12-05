@@ -212,7 +212,7 @@ async function build(type, slug) {
   if (type === 'credits') {
     const rows = await rest('rpc/credits_list').catch(() => []);
     const ng = rows.filter(c => c.region === 'ng'), world = rows.filter(c => c.region !== 'ng');
-    const row = c => `<li><strong>${esc(c.provider)}: ${esc(c.title)}</strong>${c.value_text ? ' — ' + esc(c.value_text) : ''}. ${esc(c.description)}${c.eligibility ? ' Who qualifies: ' + esc(c.eligibility) : ''}</li>`;
+    const row = c => `<li><strong>${esc(c.provider)}: ${esc(c.title)}</strong>${c.value_text ? ' — ' + esc(c.value_text) : ''}. ${esc(c.description)}${c.eligibility ? ' Who qualifies: ' + esc(c.eligibility) : ''}${(c.requirements || []).length ? '' : ' Open to anyone.'}</li>`;
     const lead = `${rows.length} free credits, discounts and perks for tech startups: ${ng.length} for Nigerian startups (Paystack, NITDA, Galaxy Backbone, LSETF and more) and ${world.length} global programmes open to African founders, like AWS Activate, Google for Startups and Microsoft for Startups.`;
     return { title: `Startup credits and perks for Nigerian and African startups (${new Date().getFullYear()}) | Hentity`, desc: clip(lead, 160), path: '/credits', type: 'website',
       ld: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Startup credits and perks', description: lead, url: SITE + '/credits',
